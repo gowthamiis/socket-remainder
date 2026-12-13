@@ -1,40 +1,21 @@
-# 🔌 Socket Reminder
+# Socket Reminder App
 
-A software-based electrical appliance safety reminder application.
+## Introduction
+Socket Reminder is a Python-based
+application developed using Streamlit.
 
 ## Features
-
-- Home dashboard
-- Appliance checklist
-- ON/OFF status management
-- Add and remove appliances
-- Custom reminder times
-- Safety check history
-- SQLite database
+- Add socket names
+- Set reminder time
+- Display reminders
+- Alert users at the selected time
 
 ## Technologies Used
-
 - Python
 - Streamlit
-- SQLite
+- GitHub
 
 ## How to Run
-
-Install dependencies:
-
 pip install -r requirements.txt
 
-Run application:
-
 streamlit run main.py
-
-## Project Objective
-
-To develop a software application that reminds users
-to check electrical appliances before leaving home
-or going to sleep.
-
-## Note
-
-Appliance statuses are manually updated by users.
-The application does not physically detect electrical status.
