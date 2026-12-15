@@ -1,11 +1,9 @@
-
 import streamlit as st
 import streamlit.components.v1 as components
 import time
 import json
 import sqlite3
 import pandas as pd
-import plotly.graph_objects as go
 from datetime import datetime, date
 
 # --------------------------------------------------
@@ -686,39 +684,16 @@ else:
 
     st.bar_chart(appliance_energy)
 
-    # Daily history chart with thin connecting lines
+    # Daily history chart
     st.write("**Daily Energy Usage Trend**")
 
     daily_trend = (
-        history.groupby("date", as_index=False)["energy"]
+        history.groupby("date")["energy"]
         .sum()
-        .sort_values("date")
+        .sort_index()
     )
 
-    fig = go.Figure()
-
-    fig.add_trace(
-        go.Scatter(
-            x=daily_trend["date"],
-            y=daily_trend["energy"],
-            mode="lines+markers",
-            line=dict(width=1),
-            marker=dict(size=5),
-            name="Energy Usage"
-        )
-    )
-
-    fig.update_layout(
-        xaxis_title="Date",
-        yaxis_title="Energy Consumption (kWh)",
-        height=300,
-        margin=dict(l=20, r=20, t=20, b=20)
-    )
-
-    st.plotly_chart(
-        fig,
-        use_container_width=True
-    )
+    st.line_chart(daily_trend)
 
 st.divider()
 
