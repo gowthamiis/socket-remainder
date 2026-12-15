@@ -30,7 +30,6 @@ st.write(
 # --------------------------------------------------
 
 conn = sqlite3.connect("socket_history.db", check_same_thread=False)
-
 cursor = conn.cursor()
 
 cursor.execute("""
@@ -65,31 +64,26 @@ APPLIANCE_PRESETS = {
         "default_sec": 5,
         "power": 10
     },
-
     "👔 Electric Iron": {
         "icon": "👔",
         "default_sec": 10,
         "power": 1000
     },
-
     "🚿 Water Heater / Geyser": {
         "icon": "🚿",
         "default_sec": 15,
         "power": 2000
     },
-
     "🫖 Electric Kettle": {
         "icon": "🫖",
         "default_sec": 10,
         "power": 1500
     },
-
     "🔥 Room Heater": {
         "icon": "🔥",
         "default_sec": 20,
         "power": 1500
     },
-
     "🔌 Custom Appliance": {
         "icon": "🔌",
         "default_sec": 10,
@@ -337,7 +331,6 @@ else:
         )
 
         if elapsed >= data["duration"]:
-
             data["status"] = "ALARM"
 
         with st.container(border=True):
@@ -383,7 +376,6 @@ else:
                     ):
 
                         stop_socket(sock_id)
-
                         st.rerun()
 
             elif data["status"] == "ALARM":
@@ -407,7 +399,6 @@ else:
                     ):
 
                         stop_socket(sock_id)
-
                         st.rerun()
 
     # --------------------------------------------------
@@ -490,7 +481,6 @@ else:
     if any_active or any_alarm:
 
         time.sleep(0.5)
-
         st.rerun()
 
 st.divider()
@@ -728,6 +718,11 @@ else:
         .sort_values("date")
     )
 
+    # Convert date strings into readable date labels
+    daily_trend["date"] = pd.to_datetime(
+        daily_trend["date"]
+    ).dt.strftime("%d %b %Y")
+
     fig = go.Figure()
 
     fig.add_trace(
@@ -746,6 +741,12 @@ else:
         yaxis_title="Energy Consumption (kWh)",
         height=300,
         margin=dict(l=20, r=20, t=20, b=20)
+    )
+
+    # Display date labels as categories, not time values
+    fig.update_xaxes(
+        type="category",
+        tickangle=0
     )
 
     st.plotly_chart(
