@@ -574,9 +574,11 @@ st.divider()
 
 st.subheader("4. 📊 Daily Usage History")
 
+# Fetch history including unique record ID
 history = pd.read_sql_query(
     """
     SELECT
+        id,
         appliance,
         power,
         duration,
@@ -647,35 +649,63 @@ else:
 
     st.divider()
 
+    # --------------------------------------------------
+    # APPLIANCE USAGE DETAILS WITH DELETE OPTION
+    # --------------------------------------------------
+
     st.write("**Appliance Usage Details**")
 
-    display_history = daily_history[
-        [
-            "appliance",
-            "power",
-            "Duration",
-            "energy",
-            "cost",
-            "start_time"
-        ]
-    ].copy()
+    header = st.columns([2.5, 1, 1.2, 1.2, 1, 1.5, 0.8])
 
-    display_history.columns = [
-        "Appliance",
-        "Power (W)",
-        "Duration",
-        "Energy (kWh)",
-        "Cost (₹)",
-        "Start Time"
-    ]
+    header[0].markdown("**Appliance**")
+    header[1].markdown("**Power (W)**")
+    header[2].markdown("**Duration**")
+    header[3].markdown("**Energy**")
+    header[4].markdown("**Cost (₹)**")
+    header[5].markdown("**Start Time**")
+    header[6].markdown("**Delete**")
 
-    st.dataframe(
-        display_history,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.divider()
 
-    # Appliance-wise chart
+    for _, row in daily_history.iterrows():
+
+        col = st.columns([2.5, 1, 1.2, 1.2, 1, 1.5, 0.8])
+
+        duration_text = (
+            f"{int(row['duration'] // 3600):02d}:"
+            f"{int((row['duration'] % 3600) // 60):02d}:"
+            f"{int(row['duration'] % 60):02d}"
+        )
+
+        col[0].write(row["appliance"])
+        col[1].write(row["power"])
+        col[2].write(duration_text)
+        col[3].write(f"{row['energy']:.5f}")
+        col[4].write(f"{row['cost']:.4f}")
+        col[5].write(row["start_time"])
+
+        if col[6].button(
+            "🗑️",
+            key=f"delete_{int(row['id'])}"
+        ):
+
+            cursor.execute(
+                "DELETE FROM usage_history WHERE id = ?",
+                (int(row["id"]),)
+            )
+
+            conn.commit()
+
+            st.success("Usage record deleted!")
+
+            st.rerun()
+
+    st.divider()
+
+    # --------------------------------------------------
+    # APPLIANCE-WISE ENERGY CHART
+    # --------------------------------------------------
+
     st.write("**Energy Consumption by Appliance**")
 
     appliance_energy = (
@@ -686,7 +716,10 @@ else:
 
     st.bar_chart(appliance_energy)
 
-    # Daily history chart with thin connecting lines
+    # --------------------------------------------------
+    # DAILY ENERGY TREND GRAPH
+    # --------------------------------------------------
+
     st.write("**Daily Energy Usage Trend**")
 
     daily_trend = (
