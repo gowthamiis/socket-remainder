@@ -3,8 +3,14 @@ import streamlit as st
 import streamlit.components.v1 as components
 import time
 import json
+import sqlite3
+import pandas as pd
+from datetime import datetime, date
 
-# Page Configuration
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
 st.set_page_config(
     page_title="Smart Socket & Appliance Reminder",
     page_icon="⚡",
@@ -14,25 +20,149 @@ st.set_page_config(
 st.title("⚡ Smart Socket & Appliance Reminder")
 
 st.write(
-    "Track active wall sockets for chargers, irons, "
-    "geysers, and heaters with alarm & desktop notifications."
+    "Monitor electrical appliances, receive reminders, "
+    "and estimate electricity consumption."
 )
 
-# Initialize Session State
+# --------------------------------------------------
+# DATABASE SETUP
+# --------------------------------------------------
+
+conn = sqlite3.connect("socket_history.db", check_same_thread=False)
+
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS usage_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    appliance TEXT,
+    power INTEGER,
+    duration REAL,
+    energy REAL,
+    cost REAL,
+    date TEXT,
+    start_time TEXT
+)
+""")
+
+conn.commit()
+
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
+
 if "sockets" not in st.session_state:
     st.session_state.sockets = {}
 
-# Appliance Presets
+# --------------------------------------------------
+# APPLIANCE PRESETS
+# --------------------------------------------------
+
 APPLIANCE_PRESETS = {
-    "📱 Phone Charger (Left-Behind)": {"icon": "📱", "default_sec": 5},
-    "👔 Electric Iron": {"icon": "👔", "default_sec": 10},
-    "🚿 Water Heater / Geyser": {"icon": "🚿", "default_sec": 15},
-    "🫖 Electric Kettle": {"icon": "🫖", "default_sec": 10},
-    "🔥 Room Heater": {"icon": "🔥", "default_sec": 20},
-    "🔌 Custom Appliance": {"icon": "🔌", "default_sec": 10},
+    "📱 Phone Charger (Left-Behind)": {
+        "icon": "📱",
+        "default_sec": 5,
+        "power": 10
+    },
+
+    "👔 Electric Iron": {
+        "icon": "👔",
+        "default_sec": 10,
+        "power": 1000
+    },
+
+    "🚿 Water Heater / Geyser": {
+        "icon": "🚿",
+        "default_sec": 15,
+        "power": 2000
+    },
+
+    "🫖 Electric Kettle": {
+        "icon": "🫖",
+        "default_sec": 10,
+        "power": 1500
+    },
+
+    "🔥 Room Heater": {
+        "icon": "🔥",
+        "default_sec": 20,
+        "power": 1500
+    },
+
+    "🔌 Custom Appliance": {
+        "icon": "🔌",
+        "default_sec": 10,
+        "power": 100
+    }
 }
 
-# --- SECTION 1: ADD & ACTIVATE A SOCKET ---
+# --------------------------------------------------
+# HELPER FUNCTION: SAVE USAGE HISTORY
+# --------------------------------------------------
+
+def save_history(data):
+
+    end_time = time.time()
+
+    duration = max(
+        0,
+        end_time - data["start_time"]
+    )
+
+    power = data["power"]
+
+    # Energy in kWh
+    energy = (power * duration) / 3600000
+
+    # Electricity cost
+    cost = energy * data["rate"]
+
+    now = datetime.now()
+
+    cursor.execute("""
+        INSERT INTO usage_history
+        (appliance, power, duration, energy, cost, date, start_time)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        data["name"],
+        power,
+        duration,
+        energy,
+        cost,
+        now.strftime("%Y-%m-%d"),
+        datetime.fromtimestamp(
+            data["start_time"]
+        ).strftime("%I:%M:%S %p")
+    ))
+
+    conn.commit()
+
+    return duration, energy, cost
+
+
+# --------------------------------------------------
+# HELPER FUNCTION: STOP SOCKET AND SAVE
+# --------------------------------------------------
+
+def stop_socket(sock_id):
+
+    data = st.session_state.sockets[sock_id]
+
+    duration, energy, cost = save_history(data)
+
+    del st.session_state.sockets[sock_id]
+
+    st.session_state.last_saved = {
+        "name": data["name"],
+        "duration": duration,
+        "energy": energy,
+        "cost": cost
+    }
+
+
+# --------------------------------------------------
+# SECTION 1: ADD AND ACTIVATE SOCKET
+# --------------------------------------------------
 
 st.subheader("1. Plug In & Start Appliance Timer")
 
@@ -48,16 +178,36 @@ custom_name = st.text_input(
 
 default_time = APPLIANCE_PRESETS[selected_preset]["default_sec"]
 
-# Single time input box
-default_display = f"00:00:{default_time:02d}"
+col1, col2 = st.columns(2)
 
-duration_input = st.text_input(
-    "Reminder Time (HH:MM:SS)",
-    value=default_display,
-    placeholder="01:30:00"
+with col1:
+
+    duration_input = st.text_input(
+        "Reminder Time (HH:MM:SS)",
+        value=f"00:00:{default_time:02d}",
+        placeholder="01:30:00"
+    )
+
+with col2:
+
+    appliance_power = st.number_input(
+        "Power Rating (Watts)",
+        min_value=1,
+        max_value=10000,
+        value=APPLIANCE_PRESETS[selected_preset]["power"],
+        step=10
+    )
+
+electricity_rate = st.number_input(
+    "Electricity Rate (₹ per unit / kWh)",
+    min_value=0.0,
+    value=8.0,
+    step=0.5
 )
 
-st.caption("Enter time in Hours:Minutes:Seconds format.")
+st.caption(
+    "Enter reminder time in Hours:Minutes:Seconds format."
+)
 
 if st.button(
     "🔌 Turn ON Socket & Arm Reminder",
@@ -66,6 +216,7 @@ if st.button(
 ):
 
     try:
+
         parts = duration_input.strip().split(":")
 
         if len(parts) != 3:
@@ -73,15 +224,25 @@ if st.button(
 
         hours, minutes, seconds = map(int, parts)
 
-        if hours < 0 or not (0 <= minutes <= 59) or not (0 <= seconds <= 59):
+        if (
+            hours < 0
+            or not (0 <= minutes <= 59)
+            or not (0 <= seconds <= 59)
+        ):
             raise ValueError
 
-        timer_seconds = hours * 3600 + minutes * 60 + seconds
+        timer_seconds = (
+            hours * 3600
+            + minutes * 60
+            + seconds
+        )
 
         if timer_seconds <= 0:
+
             st.error("Please enter a valid reminder time.")
 
         else:
+
             appliance_label = (
                 custom_name.strip()
                 if custom_name.strip()
@@ -91,11 +252,23 @@ if st.button(
             socket_id = f"sock_{int(time.time() * 1000)}"
 
             st.session_state.sockets[socket_id] = {
+
                 "name": appliance_label,
-                "icon": APPLIANCE_PRESETS[selected_preset]["icon"],
+
+                "icon": APPLIANCE_PRESETS[
+                    selected_preset
+                ]["icon"],
+
                 "duration": timer_seconds,
+
                 "start_time": time.time(),
+
                 "status": "ACTIVE",
+
+                "power": appliance_power,
+
+                "rate": electricity_rate,
+
                 "alert_sent": False
             }
 
@@ -115,29 +288,45 @@ if st.button(
             st.rerun()
 
     except ValueError:
+
         st.error(
-            "Enter time in HH:MM:SS format. Example: 01:30:15"
+            "Enter valid time in HH:MM:SS format. "
+            "Example: 01:30:15"
         )
+
+# Show last saved session
+if "last_saved" in st.session_state:
+
+    saved = st.session_state.last_saved
+
+    st.success(
+        f"Saved {saved['name']} usage history! "
+        f"Energy: {saved['energy']:.5f} kWh | "
+        f"Cost: ₹{saved['cost']:.2f}"
+    )
+
+    del st.session_state.last_saved
 
 st.divider()
 
-# --- SECTION 2: LIVE SOCKET MONITOR ---
+# --------------------------------------------------
+# SECTION 2: LIVE SOCKET MONITOR
+# --------------------------------------------------
 
 st.subheader("2. Active Wall Sockets Monitor")
 
 if not st.session_state.sockets:
 
-    st.info(
-        "No appliances currently plugged in. "
-        "Select an appliance above and click Turn ON Socket."
-    )
+    st.info("No appliances currently plugged in.")
 
 else:
 
     any_active = False
     any_alarm = False
 
-    for sock_id, data in list(st.session_state.sockets.items()):
+    for sock_id, data in list(
+        st.session_state.sockets.items()
+    ):
 
         elapsed = time.time() - data["start_time"]
 
@@ -146,8 +335,8 @@ else:
             int(data["duration"] - elapsed)
         )
 
-        # Check timer
         if elapsed >= data["duration"]:
+
             data["status"] = "ALARM"
 
         with st.container(border=True):
@@ -178,6 +367,10 @@ else:
                         f"**{hh:02d}:{mm:02d}:{ss:02d}**"
                     )
 
+                    st.caption(
+                        f"Power: {data['power']} W"
+                    )
+
                     st.progress(progress)
 
                 with c2:
@@ -188,7 +381,8 @@ else:
                         use_container_width=True
                     ):
 
-                        del st.session_state.sockets[sock_id]
+                        stop_socket(sock_id)
+
                         st.rerun()
 
             elif data["status"] == "ALARM":
@@ -211,32 +405,39 @@ else:
                         use_container_width=True
                     ):
 
-                        del st.session_state.sockets[sock_id]
+                        stop_socket(sock_id)
+
                         st.rerun()
 
-    # --- AUDIO ALARM + BROWSER NOTIFICATION ---
+    # --------------------------------------------------
+    # AUDIO ALARM AND BROWSER NOTIFICATION
+    # --------------------------------------------------
 
     if any_alarm:
 
         for data in st.session_state.sockets.values():
 
-            if data["status"] == "ALARM" and not data["alert_sent"]:
+            if (
+                data["status"] == "ALARM"
+                and not data["alert_sent"]
+            ):
 
                 alert_text = json.dumps(data["name"])
 
                 alarm_script = f"""
                 <script>
 
-                // Browser Notification
                 if ("Notification" in window &&
                     Notification.permission === "granted") {{
 
-                    new Notification("⚡ SMART SOCKET ALARM!", {{
-                        body: "Turn off or unplug: " + {alert_text}
-                    }});
+                    new Notification(
+                        "⚡ SMART SOCKET ALARM!",
+                        {{
+                            body: "Turn off or unplug: " + {alert_text}
+                        }}
+                    );
                 }}
 
-                // Audio Alarm
                 const ctx = new (
                     window.AudioContext ||
                     window.webkitAudioContext
@@ -284,14 +485,221 @@ else:
 
                 data["alert_sent"] = True
 
-    # Auto Refresh
+    # Refresh application
     if any_active or any_alarm:
 
         time.sleep(0.5)
+
         st.rerun()
 
 st.divider()
 
-st.caption(
-    "Socket Reminder Project | Stay Safe ⚡"
+# --------------------------------------------------
+# SECTION 3: ELECTRICITY USAGE CALCULATOR
+# --------------------------------------------------
+
+st.subheader("3. ⚡ Electricity Usage Calculator")
+
+st.write(
+    "Calculate the estimated electricity consumption "
+    "and cost of an appliance."
 )
+
+calc_col1, calc_col2 = st.columns(2)
+
+with calc_col1:
+
+    calc_power = st.number_input(
+        "Appliance Power (Watts)",
+        min_value=1,
+        max_value=10000,
+        value=1000,
+        key="calc_power"
+    )
+
+with calc_col2:
+
+    calc_hours = st.number_input(
+        "Usage Duration (Hours)",
+        min_value=0.0,
+        max_value=1000.0,
+        value=1.0,
+        step=0.5
+    )
+
+calc_rate = st.number_input(
+    "Electricity Price (₹ per unit)",
+    min_value=0.0,
+    value=8.0,
+    step=0.5,
+    key="calc_rate"
+)
+
+if st.button(
+    "Calculate Electricity Usage",
+    use_container_width=True
+):
+
+    energy = (
+        calc_power * calc_hours
+    ) / 1000
+
+    cost = energy * calc_rate
+
+    st.success("Calculation Completed!")
+
+    result1, result2 = st.columns(2)
+
+    result1.metric(
+        "Energy Consumption",
+        f"{energy:.3f} kWh"
+    )
+
+    result2.metric(
+        "Estimated Cost",
+        f"₹{cost:.2f}"
+    )
+
+st.caption(
+    "1 electricity unit = 1 kWh. "
+    "Results are estimates based on the entered power rating."
+)
+
+st.divider()
+
+# --------------------------------------------------
+# SECTION 4: DAILY USAGE HISTORY
+# --------------------------------------------------
+
+st.subheader("4. 📊 Daily Usage History")
+
+history = pd.read_sql_query(
+    """
+    SELECT
+        appliance,
+        power,
+        duration,
+        energy,
+        cost,
+        date,
+        start_time
+    FROM usage_history
+    ORDER BY id DESC
+    """,
+    conn
+)
+
+if history.empty:
+
+    st.info(
+        "No usage history available yet. "
+        "Complete an appliance session to see its history."
+    )
+
+else:
+
+    # Convert duration into readable format
+    history["Duration"] = history["duration"].apply(
+        lambda x: (
+            f"{int(x // 3600):02d}:"
+            f"{int((x % 3600) // 60):02d}:"
+            f"{int(x % 60):02d}"
+        )
+    )
+
+    # Select date
+    available_dates = sorted(
+        history["date"].unique(),
+        reverse=True
+    )
+
+    selected_date = st.selectbox(
+        "Select Date",
+        available_dates
+    )
+
+    daily_history = history[
+        history["date"] == selected_date
+    ].copy()
+
+    # Daily summary
+    total_energy = daily_history["energy"].sum()
+    total_cost = daily_history["cost"].sum()
+    total_sessions = len(daily_history)
+
+    m1, m2, m3 = st.columns(3)
+
+    m1.metric(
+        "Sessions",
+        total_sessions
+    )
+
+    m2.metric(
+        "Energy",
+        f"{total_energy:.4f} kWh"
+    )
+
+    m3.metric(
+        "Estimated Cost",
+        f"₹{total_cost:.2f}"
+    )
+
+    st.divider()
+
+    st.write("**Appliance Usage Details**")
+
+    display_history = daily_history[
+        [
+            "appliance",
+            "power",
+            "Duration",
+            "energy",
+            "cost",
+            "start_time"
+        ]
+    ].copy()
+
+    display_history.columns = [
+        "Appliance",
+        "Power (W)",
+        "Duration",
+        "Energy (kWh)",
+        "Cost (₹)",
+        "Start Time"
+    ]
+
+    st.dataframe(
+        display_history,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # Appliance-wise chart
+    st.write("**Energy Consumption by Appliance**")
+
+    appliance_energy = (
+        daily_history.groupby("appliance")["energy"]
+        .sum()
+        .sort_values(ascending=False)
+    )
+
+    st.bar_chart(appliance_energy)
+
+    # Daily history chart
+    st.write("**Daily Energy Usage Trend**")
+
+    daily_trend = (
+        history.groupby("date")["energy"]
+        .sum()
+        .sort_index()
+    )
+
+    st.line_chart(daily_trend)
+
+st.divider()
+
+st.caption(
+    "Smart Socket & Appliance Reminder | Stay Safe ⚡"
+)
+
+conn.close()
