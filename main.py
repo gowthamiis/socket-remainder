@@ -1,18 +1,26 @@
+
 import streamlit as st
 import streamlit.components.v1 as components
 import time
 
 # Page Configuration
-st.set_page_config(page_title="Smart Socket & Appliance Reminder", page_icon="⚡", layout="centered")
+st.set_page_config(
+    page_title="Smart Socket & Appliance Reminder",
+    page_icon="⚡",
+    layout="centered"
+)
 
 st.title("⚡ Smart Socket & Appliance Reminder")
-st.write("Track active wall sockets for chargers, irons, geysers, and heaters with mandatory alarm & desktop notifications.")
+st.write(
+    "Track active wall sockets for chargers, irons, geysers, "
+    "and heaters with alarm & desktop notifications."
+)
 
 # Initialize Session State
 if "sockets" not in st.session_state:
-    st.session_state.sockets = {}  # {id: {name, icon, duration_sec, start_time, status}}
+    st.session_state.sockets = {}
 
-# Preset Appliance Templates (Quick-fill durations in seconds for easy demo/use)
+# Preset Appliance Templates
 APPLIANCE_PRESETS = {
     "📱 Phone Charger (Left-Behind)": {"icon": "📱", "default_sec": 5},
     "👔 Electric Iron": {"icon": "👔", "default_sec": 10},
@@ -26,38 +34,89 @@ APPLIANCE_PRESETS = {
 st.subheader("1. Plug In & Start Appliance Timer")
 
 col1, col2 = st.columns([2, 1])
+
 with col1:
-    selected_preset = st.selectbox("Select Appliance Type", list(APPLIANCE_PRESETS.keys()))
+    selected_preset = st.selectbox(
+        "Select Appliance Type",
+        list(APPLIANCE_PRESETS.keys())
+    )
+
     custom_name = st.text_input(
         "Label / Socket Location (Optional)",
-        placeholder="e.g., Library Desk, Bathroom Geyser, Bedroom Iron"
+        placeholder="e.g., Library Desk, Bathroom Geyser"
     )
+
 with col2:
     default_time = APPLIANCE_PRESETS[selected_preset]["default_sec"]
-    timer_seconds = st.number_input("Reminder Time (sec)", min_value=3, max_value=7200, value=default_time, step=1)
 
-if st.button("🔌 Turn ON Socket & Arm Reminder", type="primary", use_container_width=True):
-    appliance_label = custom_name.strip() if custom_name.strip() else selected_preset
-    socket_id = f"sock_{int(time.time() * 1000)}"
-    st.session_state.sockets[socket_id] = {
-        "name": appliance_label,
-        "icon": APPLIANCE_PRESETS[selected_preset]["icon"],
-        "duration": timer_seconds,
-        "start_time": time.time(),
-        "status": "ACTIVE"
-    }
-    # Request browser notification permission on user click
-    components.html(
-        """
-        <script>
-        if ("Notification" in window && Notification.permission !== "granted") {
-            Notification.requestPermission();
-        }
-        </script>
-        """,
-        height=0,
+    st.write("Reminder Time (HH:MM:SS)")
+
+    hours = st.number_input(
+        "Hours",
+        min_value=0,
+        max_value=23,
+        value=0,
+        step=1
     )
-    st.rerun()
+
+    minutes = st.number_input(
+        "Minutes",
+        min_value=0,
+        max_value=59,
+        value=0,
+        step=1
+    )
+
+    seconds = st.number_input(
+        "Seconds",
+        min_value=0,
+        max_value=59,
+        value=default_time,
+        step=1
+    )
+
+    timer_seconds = hours * 3600 + minutes * 60 + seconds
+
+if st.button(
+    "🔌 Turn ON Socket & Arm Reminder",
+    type="primary",
+    use_container_width=True
+):
+
+    if timer_seconds <= 0:
+        st.error("Please enter a valid reminder time.")
+    else:
+        appliance_label = (
+            custom_name.strip()
+            if custom_name.strip()
+            else selected_preset
+        )
+
+        socket_id = f"sock_{int(time.time() * 1000)}"
+
+        st.session_state.sockets[socket_id] = {
+            "name": appliance_label,
+            "icon": APPLIANCE_PRESETS[selected_preset]["icon"],
+            "duration": timer_seconds,
+            "start_time": time.time(),
+            "status": "ACTIVE",
+            "alert_sent": False
+        }
+
+        # Request browser notification permission
+        components.html(
+            """
+            <script>
+            if ("Notification" in window &&
+                Notification.permission !== "granted") {
+                Notification.requestPermission();
+            }
+            </script>
+            """,
+            height=0
+        )
+
+        st.rerun()
 
 st.divider()
 
@@ -65,78 +124,145 @@ st.divider()
 st.subheader("2. Active Wall Sockets Monitor")
 
 if not st.session_state.sockets:
-    st.info("No appliances currently plugged in. Select an appliance above and click **Turn ON Socket**.")
+    st.info(
+        "No appliances currently plugged in. "
+        "Select an appliance above and click Turn ON Socket."
+    )
+
 else:
     any_active = False
     any_alarm = False
     alarm_names = []
 
     for sock_id, data in list(st.session_state.sockets.items()):
-        elapsed = time.time() - data["start_time"]
-        remaining = max(0, int(data["duration"] - elapsed))
 
-        # Check if timer expired
+        elapsed = time.time() - data["start_time"]
+
+        remaining = max(
+            0,
+            int(data["duration"] - elapsed)
+        )
+
         if elapsed >= data["duration"]:
             data["status"] = "ALARM"
 
         with st.container(border=True):
+
             c1, c2 = st.columns([3, 1])
 
             if data["status"] == "ACTIVE":
+
                 any_active = True
-                progress = min(1.0, elapsed / data["duration"])
+
+                progress = min(
+                    1.0,
+                    elapsed / data["duration"]
+                )
+
+                hh = remaining // 3600
+                mm = (remaining % 3600) // 60
+                ss = remaining % 60
+
                 with c1:
-                    st.markdown(f"### {data['icon']} {data['name']}")
-                    st.write(f"⏳ **ON** — Reminder in **{remaining} seconds**")
+                    st.markdown(
+                        f"### {data['icon']} {data['name']}"
+                    )
+
+                    st.write(
+                        f"⏳ **ON** — Reminder in "
+                        f"**{hh:02d}:{mm:02d}:{ss:02d}**"
+                    )
+
                     st.progress(progress)
+
                 with c2:
-                    if st.button("✅ Unplug / Off", key=f"off_{sock_id}", use_container_width=True):
+                    if st.button(
+                        "✅ Unplug / Off",
+                        key=f"off_{sock_id}",
+                        use_container_width=True
+                    ):
                         del st.session_state.sockets[sock_id]
                         st.rerun()
 
             elif data["status"] == "ALARM":
+
                 any_alarm = True
                 alarm_names.append(data["name"])
+
                 with c1:
-                    st.error(f"🚨 **TIME UP! UNPLUG / TURN OFF: {data['name']}**")
+                    st.error(
+                        f"🚨 TIME UP! UNPLUG / TURN OFF: "
+                        f"{data['name']}"
+                    )
+
                 with c2:
-                    if st.button("🛑 Stop & Unplug", key=f"stop_{sock_id}", type="primary", use_container_width=True):
+                    if st.button(
+                        "🛑 Stop & Unplug",
+                        key=f"stop_{sock_id}",
+                        type="primary",
+                        use_container_width=True
+                    ):
                         del st.session_state.sockets[sock_id]
                         st.rerun()
 
-    # --- MANDATORY AUDIO ALARM + BROWSER NOTIFICATION ---
+    # --- AUDIO ALARM + BROWSER NOTIFICATION ---
     if any_alarm:
-        alert_text = ", ".join(alarm_names)
-        alarm_script = f"""
-        <script>
-          // 1. Trigger Browser Desktop/Mobile Notification
-          if ("Notification" in window && Notification.permission === "granted") {{
-              new Notification("⚡ SMART SOCKET ALARM!", {{
-                  body: "Turn off or unplug: {alert_text}"
-              }});
-          }}
 
-          // 2. Mandatory Loud Siren / Beep using Web Audio API
-          const ctx = new (window.AudioContext || window.webkitAudioContext)();
-          function triggerSiren() {{
-              const osc = ctx.createOscillator();
-              const gain = ctx.createGain();
-              osc.type = 'sawtooth';
-              osc.frequency.setValueAtTime(880, ctx.currentTime);
-              osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.35);
-              gain.gain.setValueAtTime(0.6, ctx.currentTime);
-              osc.connect(gain);
-              gain.connect(ctx.destination);
-              osc.start();
-              osc.stop(ctx.currentTime + 0.4);
-          }}
-          triggerSiren();
-          setInterval(triggerSiren, 700);
-        </script>
-        """
-        components.html(alarm_script, height=0)
+        for data in st.session_state.sockets.values():
 
-    # Auto-refresh every 0.5s while any timer is counting down
-    if any_active:
+            if data["status"] == "ALARM" and not data["alert_sent"]:
+
+                alert_text = data["name"].replace("<", "").replace(">", "")
+
+                alarm_script = f"""
+                <script>
+                if ("Notification" in window &&
+                    Notification.permission === "granted") {{
+                    new Notification("⚡ SMART SOCKET ALARM!", {{
+                        body: "Turn off or unplug: {alert_text}"
+                    }});
+                }}
+
+                const ctx = new (
+                    window.AudioContext ||
+                    window.webkitAudioContext
+                )();
+
+                function triggerSiren() {{
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(880, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(
+                        440, ctx.currentTime + 0.35
+                    );
+
+                    gain.gain.setValueAtTime(0.6, ctx.currentTime);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.4);
+                }}
+
+                triggerSiren();
+                window.socketAlarm = setInterval(triggerSiren, 700);
+                </script>
+                """
+
+                components.html(alarm_script, height=0)
+
+                data["alert_sent"] = True
+
+    # Auto-refresh while timers are active
+    if any_active or any_alarm:
         time.sleep(0.5)
         st.rerun()
+
+st.divider()
+
+st.caption(
+    "Socket Reminder Project | Stay Safe ⚡"
+)
