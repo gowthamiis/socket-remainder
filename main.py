@@ -1,67 +1,110 @@
+
 import streamlit as st
-from datetime import datetime, time
 from streamlit_autorefresh import st_autorefresh
+from datetime import datetime, date, time
 
-st.set_page_config(page_title="Socket Reminder")
+# Page settings
+st.set_page_config(
+    page_title="Socket Reminder",
+    page_icon="🔌"
+)
 
-st.title("🔌 Socket Reminder App")
-st.write("Never forget to switch off your sockets!")
-
-# Refresh app every 10 seconds
-st_autorefresh(interval=10000, key="refresh")
+st.title("🔌 Socket Reminder")
+st.write("Stay safe. Remember to switch OFF your sockets!")
 
 # Store reminders
 if "reminders" not in st.session_state:
     st.session_state.reminders = []
 
-st.subheader("Add New Reminder")
-
-socket_name = st.text_input("Socket Name")
-
-reminder_time = st.time_input(
-    "Set Reminder Time",
-    value=time(18, 0)
+# Refresh application every 10 seconds
+st_autorefresh(
+    interval=10000,
+    key="refresh"
 )
 
-if st.button("Add Reminder"):
-    if socket_name:
-        st.session_state.reminders.append({
-            "name": socket_name,
-            "time": reminder_time,
-            "alerted": False
-        })
-        st.success("Reminder added successfully!")
-    else:
-        st.warning("Please enter socket name.")
+st.subheader("➕ Add a Socket Reminder")
+
+with st.form("reminder_form"):
+    socket_name = st.text_input(
+        "Socket name",
+        placeholder="Example: Iron Box"
+    )
+
+    reminder_date = st.date_input(
+        "Reminder date",
+        value=date.today()
+    )
+
+    reminder_time = st.time_input(
+        "Reminder time",
+        value=time(19, 30)
+    )
+
+    submitted = st.form_submit_button(
+        "Set Reminder"
+    )
+
+    if submitted:
+        if socket_name.strip():
+            reminder = {
+                "name": socket_name,
+                "datetime": datetime.combine(
+                    reminder_date,
+                    reminder_time
+                ),
+                "notified": False
+            }
+
+            st.session_state.reminders.append(reminder)
+            st.success("Reminder added successfully!")
+        else:
+            st.error("Please enter a socket name.")
 
 st.divider()
 
-st.subheader("⏰ Your Reminders")
+st.subheader("📋 Scheduled Reminders")
 
-now = datetime.now().time()
+now = datetime.now()
+
+if not st.session_state.reminders:
+    st.info("No reminders added yet.")
 
 for reminder in st.session_state.reminders:
 
-    st.write("🔌", reminder["name"])
-    st.write("Reminder Time:", reminder["time"])
+    reminder_dt = reminder["datetime"]
 
-    if now >= reminder["time"] and not reminder["alerted"]:
+    if reminder["notified"]:
+        st.caption("Reminder already notified")
+
+    elif now >= reminder_dt:
+        st.toast(
+            "⚠️ Time to switch OFF: "
+            + reminder["name"],
+            icon="🔌"
+        )
 
         st.warning(
-            "⚠️ Reminder! Check your "
-            + reminder["name"]
+            "⚠️ Switch OFF " + reminder["name"] + " now!"
         )
 
-        st.toast(
-            "Check your " + reminder["name"] + "!"
-        )
-
-        reminder["alerted"] = True
-
-    elif reminder["alerted"]:
-        st.success("Reminder delivered")
+        reminder["notified"] = True
 
     else:
-        st.info("Waiting for reminder...")
+        remaining = reminder_dt - now
 
-    st.divider()
+        st.info(
+            "🔌 " + reminder["name"]
+            + " | " + reminder_dt.strftime(
+                "%d-%m-%Y %I:%M %p"
+            )
+        )
+
+        st.caption(
+            "Time remaining: " + str(remaining).split(".")[0]
+        )
+
+st.divider()
+
+st.caption(
+    "Socket Reminder Project | Stay Safe ⚡"
+)
