@@ -1,61 +1,86 @@
-# ⚡ Smart Socket & Appliance Reminder System
 
-A real-time web application built using **Python** and **Streamlit** that helps users track active electrical sockets and prevent leaving chargers behind or forgetting high-power appliances turned ON.
+# ⚡ Smart Socket & Appliance Reminder
 
----
+## About the Project
 
-## 📌 Problem Statement
-In daily routines at college, offices, and home, people frequently forget phone chargers in public wall sockets or leave high-energy appliances (such as electric irons, water heaters/geysers, kettles, and room heaters) switched ON longer than intended. This leads to lost chargers, wasted electricity, and potential safety hazards.
+Smart Socket & Appliance Reminder is a Python-based
+application designed to remind users to switch OFF
+electrical appliances after a specified duration.
 
-## 💡 Solution Overview
-This application provides a centralized **Smart Socket & Appliance Reminder Dashboard** where users can log active sockets with custom or preset countdown timers. Once a timer expires, the system triggers a **mandatory loud audio siren** and a **browser pop-up notification** until the user manually acknowledges and turns off the socket.
+It also estimates electricity consumption and maintains
+daily appliance usage history.
 
----
+## Features
 
-## ✨ Key Features
-* **Multi-Appliance Support:** Pre-configured presets for Phone Chargers, Electric Irons, Water Heaters/Geysers, Electric Kettles, Room Heaters, and Custom Appliances.
-* **Real-Time Live Tracking:** Individual countdown timers and visual progress bars for multiple active sockets simultaneously.
-* **Mandatory Audio Siren:** Uses the HTML5 Web Audio API to sound a continuous alert tone when any appliance timer expires.
-* **Desktop/Mobile Notifications:** Sends instant browser push notifications alerting the user which specific appliance needs to be unplugged.
-* **Zero Hardware Dependency:** Fully browser-based software prototype accessible on both laptops and smartphones.
+1. Appliance selection.
+2. Custom appliance names.
+3. Reminder timer in HH:MM:SS format.
+4. Live countdown.
+5. Browser notifications.
+6. Audio alarm.
+7. Electricity usage calculator.
+8. Estimated electricity cost calculation.
+9. Daily usage history.
+10. Appliance-wise energy consumption charts.
+11. SQLite database storage.
 
----
+## Technologies Used
 
-## 🛠️ Tech Stack
-* **Frontend & Backend Framework:** Python, Streamlit
-* **Alert & Notification Engine:** HTML5 Web Audio API & Browser Notification API
-* **Version Control & Hosting:** GitHub & Streamlit Community Cloud
+- Python
+- Streamlit
+- SQLite
+- Pandas
+- HTML
+- JavaScript
+- Web Audio API
+- GitHub
 
----
+## How to Run
 
-## 📂 Repository Structure
-```text
-├── app.py               # Main Streamlit application source code
-├── requirements.txt     # Python dependencies (streamlit)
-└── README.md            # Project documentation
-```
+Install dependencies:
 
----
+pip install -r requirements.txt
 
-## 🚀 How to Run Locally
-1. Clone this repository:
-   ```bash
-   git clone https://github.com
-   cd your-repo-name
-   ```
-2. Install the required dependency:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Run the Streamlit app:
-   ```bash
-   streamlit run app.py
-   ```
+Run the application:
 
----
+streamlit run app.py
 
-## 🎯 Future Scope
-* **IoT Hardware Integration:** Connecting ESP32/relay smart plugs to automatically cut off AC power supply when the alarm triggers.
-* **Energy Consumption Analytics:** Calculating estimated kWh usage and electricity cost per appliance session.
-* **Mobile SMS / WhatsApp Alerts:** Integrating cloud messaging APIs for remote alerts when away from the browser.
-*
+## Working Principle
+
+The user selects an appliance and enters its power
+rating and reminder duration.
+
+The application starts a countdown and provides an
+alert when the timer expires.
+
+After the user switches OFF the appliance and confirms
+by pressing the Unplug / Off button, the application
+records the usage session.
+
+The electricity calculator estimates energy consumption
+and electricity cost.
+
+The daily usage history displays saved sessions,
+energy consumption and usage charts.
+
+## Future Scope
+
+- Firebase Android notifications.
+- IoT-based socket monitoring.
+- Automatic socket switching using suitable
+  electrical safety hardware.
+- Real-time electricity monitoring.
+
+## Limitations
+
+The application does not physically switch OFF
+electrical appliances.
+
+Electricity consumption is estimated using the
+entered appliance power rating, not measured directly.
+
+Browser notifications and audio depend on browser
+permissions and application availability.
+
+SQLite data on cloud hosting may require persistent
+storage configuration.
