@@ -7,6 +7,10 @@ import sqlite3
 import pandas as pd
 import plotly.graph_objects as go
 from datetime import datetime, date
+from zoneinfo import ZoneInfo
+
+# Indian Standard Time
+IST = ZoneInfo("Asia/Kolkata")
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -112,7 +116,8 @@ def save_history(data):
     # Electricity cost
     cost = energy * data["rate"]
 
-    now = datetime.now()
+    # Get current Indian date and time
+    now = datetime.now(IST)
 
     cursor.execute("""
         INSERT INTO usage_history
@@ -126,7 +131,7 @@ def save_history(data):
         cost,
         now.strftime("%Y-%m-%d"),
         datetime.fromtimestamp(
-            data["start_time"]
+            data["start_time"], IST
         ).strftime("%I:%M:%S %p")
     ))
 
